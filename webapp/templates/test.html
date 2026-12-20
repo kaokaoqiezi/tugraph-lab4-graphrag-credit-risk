@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>ECharts 测试页</title>
+    <script src="/static/echarts.min.js"></script>
+</head>
+<body>
+    <h2>ECharts 渲染测试</h2>
+    <div id="test1" style="width:600px;height:400px;border:2px solid red;"></div>
+    <script>
+        console.log('typeof echarts =', typeof echarts);
+        var el = document.getElementById('test1');
+        console.log('容器尺寸:', el.offsetWidth, el.offsetHeight);
+        var chart = echarts.init(el);
+        chart.setOption({
+            title: { text: '测试柱状图' },
+            xAxis: { type: 'category', data: ['A','B','C'] },
+            yAxis: { type: 'value' },
+            series: [{ type: 'bar', data: [5, 20, 36] }]
+        });
+        console.log('setOption 已执行');
+        // 检查 canvas/svg 是否生成
+        setTimeout(function() {
+            console.log('容器内子元素:', el.children.length, '个');
+            console.log('canvas数量:', el.querySelectorAll('canvas').length);
+            console.log('svg数量:', el.querySelectorAll('svg').length);
+            console.log('容器innerHTML长度:', el.innerHTML.length);
+        }, 500);
+    </script>
+</body>
+</html>

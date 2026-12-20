@@ -1,0 +1,6 @@
+# 敏感文件，禁止提交到 GitHub
+scripts/llm_api.py
+
+# Python
+__pycache__/
+*.pyc

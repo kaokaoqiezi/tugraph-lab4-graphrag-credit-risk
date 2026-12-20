@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>企业信用风险知识图谱 GraphRAG 智能问答系统</title>
+    <script src="/static/echarts.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+            background: #f5f6fa;
+            color: #333;
+        }
+        .header {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: #fff;
+            padding: 20px 30px;
+        }
+        .header h1 { font-size: 22px; font-weight: 600; }
+        .header p { font-size: 13px; opacity: 0.85; margin-top: 6px; }
+        .container { max-width: 1400px; margin: 20px auto; padding: 0 20px; }
+
+        .panel {
+            background: #fff;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        .panel-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            padding-left: 10px;
+            border-left: 4px solid #2a5298;
+        }
+
+        /* 问答区 */
+        .qa-box { display: flex; gap: 10px; }
+        #question {
+            flex: 1;
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+        }
+        #question:focus { border-color: #2a5298; }
+        #ask-btn {
+            padding: 12px 25px;
+            background: #2a5298;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        #ask-btn:hover { background: #1e3c72; }
+        #ask-btn:disabled { background: #999; cursor: not-allowed; }
+
+        .quick-tags { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+        .quick-tag {
+            padding: 6px 12px;
+            background: #eef2f8;
+            border: 1px solid #d5ddeb;
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+            color: #2a5298;
+        }
+        .quick-tag:hover { background: #dde6f5; }
+
+        /* 答案展示 */
+        .answer-box {
+            margin-top: 20px;
+            display: none;
+        }
+        .step {
+            padding: 12px 15px;
+            background: #f8f9fc;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+        .step .step-label {
+            font-weight: 600;
+            color: #2a5298;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        .step .cypher {
+            font-family: "Consolas", "Monaco", monospace;
+            background: #eef2f8;
+            padding: 2px 8px;
+            border-radius: 4px;
+            color: #c7254e;
+        }
+        .final-answer {
+            padding: 16px 18px;
+            background: #f0f7ff;
+            border-left: 4px solid #2a5298;
+            border-radius: 8px;
+            font-size: 14px;
+            line-height: 1.8;
+            white-space: pre-wrap;
+        }
+
+        /* 布局：可视化 + 风控面板 并排 */
+        .row { display: flex; gap: 20px; align-items: flex-start; }
+        .row .col-left { flex: 2; min-width: 0; }
+        .row .col-right { flex: 1; min-width: 0; }
+
+        #graph-chart { width: 100%; height: 520px; min-height: 520px; }
+        .graph-toolbar { margin-bottom: 10px; display: flex; align-items: center; gap: 10px; }
+        .graph-toolbar input {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 13px;
+            width: 200px;
+        }
+        .graph-toolbar button {
+            padding: 8px 15px;
+            background: #2a5298;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        /* 风控面板 */
+        .risk-stat { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 15px; }
+        .risk-stat .stat-item {
+            flex: 1;
+            min-width: 90px;
+            background: #f8f9fc;
+            border-radius: 8px;
+            padding: 14px;
+            text-align: center;
+        }
+        .risk-stat .stat-num { font-size: 24px; font-weight: 700; color: #2a5298; }
+        .risk-stat .stat-label { font-size: 12px; color: #888; margin-top: 4px; }
+
+        .risk-list { margin-top: 10px; }
+        .risk-list h4 { font-size: 14px; margin-bottom: 8px; color: #555; }
+        .risk-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .risk-item .name { flex: 0 0 90px; font-size: 13px; }
+        .risk-item .bar-bg {
+            flex: 1;
+            height: 14px;
+            background: #eef2f8;
+            border-radius: 7px;
+            overflow: hidden;
+        }
+        .risk-item .bar {
+            height: 100%;
+            background: linear-gradient(90deg, #2a5298, #4a90d9);
+            border-radius: 7px;
+        }
+        .risk-item .val { flex: 0 0 30px; text-align: right; font-size: 12px; color: #666; }
+
+        .loading { color: #888; font-size: 13px; text-align: center; padding: 20px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>企业信用风险知识图谱 · GraphRAG 智能问答系统</h1>
+        <p>基于 TuGraph 图数据库 | 自主构建 | 复杂关联分析 + 图谱检索增强生成（DeepSeek）</p>
+    </div>
+
+    <div class="container">
+        <!-- 问答区 -->
+        <div class="panel">
+            <div class="panel-title">智能问答（GraphRAG 检索增强生成）</div>
+            <div class="qa-box">
+                <input id="question" type="text" placeholder="输入问题，例如：太阳能公司面临哪些风险？">
+                <button id="ask-btn" onclick="ask()">提问</button>
+            </div>
+            <div class="quick-tags">
+                <span class="quick-tag" onclick="quickAsk('太阳能公司面临哪些风险？')">太阳能的风险</span>
+                <span class="quick-tag" onclick="quickAsk('华兰生物的资产负债率是多少？')">华兰生物资产负债率</span>
+                <span class="quick-tag" onclick="quickAsk('赣锋锂业属于什么行业？')">赣锋锂业行业</span>
+                <span class="quick-tag" onclick="quickAsk('哪些公司面临信用风险？')">信用风险公司</span>
+                <span class="quick-tag" onclick="quickAsk('新能源行业有哪些公司？')">新能源行业公司</span>
+            </div>
+
+            <div class="answer-box" id="answer-box">
+                <div class="step" id="step-entities"></div>
+                <div class="step" id="step-cypher"></div>
+                <div class="step" id="step-retrieve"></div>
+                <div class="final-answer" id="final-answer"></div>
+            </div>
+        </div>
+
+        <!-- 可视化 + 风控面板 -->
+        <div class="row">
+            <div class="col-left">
+                <div class="panel">
+                    <div class="panel-title">知识图谱可视化（力导向图）</div>
+                    <div class="graph-toolbar">
+                        <span style="font-size:13px;color:#666;">中心公司：</span>
+                        <input id="graph-center" type="text" value="太阳能">
+                        <button onclick="loadGraph()">查看图谱</button>
+                        <span style="font-size:12px;color:#999;margin-left:10px;">图例：</span>
+                        <span style="font-size:12px;color:#2a5298;">●公司</span>
+                        <span style="font-size:12px;color:#e74c3c;">●风险因子</span>
+                        <span style="font-size:12px;color:#27ae60;">●行业</span>
+                        <span style="font-size:12px;color:#f39c12;">●财务指标</span>
+                    </div>
+                    <div id="graph-chart" style="width:100%;height:520px;min-height:520px;"></div>
+                </div>
+            </div>
+            <div class="col-right">
+                <div class="panel">
+                    <div class="panel-title">风控分析面板</div>
+                    <div class="risk-stat" id="risk-stat"></div>
+                    <div class="risk-list">
+                        <h4>🔴 风险聚集公司 Top10</h4>
+                        <div id="top-companies"></div>
+                    </div>
+                    <div class="risk-list" style="margin-top:15px;">
+                        <h4>⚠️ 系统性风险因子 Top10</h4>
+                        <div id="top-risks"></div>
+                    </div>
+                    <div class="risk-list" style="margin-top:15px;">
+                        <h4>🏭 行业风险水平 Top10</h4>
+                        <div id="industry-risk"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let chart = null;
+
+        // ============ 问答 ============
+        function quickAsk(q) {
+            document.getElementById('question').value = q;
+            ask();
+        }
+
+        async function ask() {
+            const q = document.getElementById('question').value.trim();
+            if (!q) { alert('请输入问题'); return; }
+
+            const btn = document.getElementById('ask-btn');
+            btn.disabled = true;
+            btn.textContent = '查询中...';
+            document.getElementById('answer-box').style.display = 'block';
+            document.getElementById('step-entities').innerHTML = '<span class="step-label">[1] 实体识别：</span>处理中...';
+            document.getElementById('step-cypher').innerHTML = '';
+            document.getElementById('step-retrieve').innerHTML = '';
+            document.getElementById('final-answer').textContent = '';
+
+            try {
+                const resp = await fetch('/api/ask', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({question: q})
+                });
+                const data = await resp.json();
+                if (data.error) {
+                    document.getElementById('final-answer').textContent = '查询出错：' + data.error;
+                } else {
+                    const ents = data.entities.map(e => e[0] + ':' + e[1]).join('、') || '未识别到已知实体';
+                    document.getElementById('step-entities').innerHTML = '<span class="step-label">[1] 实体识别：</span>' + ents;
+                    document.getElementById('step-cypher').innerHTML = '<span class="step-label">[2] 生成 Cypher：</span><span class="cypher">' + data.cypher + '</span>';
+                    document.getElementById('step-retrieve').innerHTML = '<span class="step-label">[3] 图谱检索：</span>' + data.records.length + ' 条证据';
+                    document.getElementById('final-answer').textContent = data.answer;
+                }
+            } catch (e) {
+                document.getElementById('final-answer').textContent = '请求失败：' + e.message;
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '提问';
+            }
+        }
+
+        // ============ 图谱可视化 ============
+        async function loadGraph() {
+            const center = document.getElementById('graph-center').value.trim() || '太阳能';
+            // 检查 echarts 是否已加载
+            if (typeof echarts === 'undefined') {
+                document.getElementById('graph-chart').innerHTML =
+                    '<div class="loading">ECharts 未加载，请检查网络或刷新页面（Ctrl+Shift+R）</div>';
+                return;
+            }
+            if (!chart) {
+                chart = echarts.init(document.getElementById('graph-chart'));
+            }
+            chart.showLoading();
+            try {
+                const resp = await fetch('/api/graph?center=' + encodeURIComponent(center));
+                const data = await resp.json();
+                if (data.error) {
+                    chart.hideLoading();
+                    alert('加载图谱失败：' + data.error);
+                    return;
+                }
+
+                const labelColor = {
+                    'Company': '#2a5298',
+                    'RiskFactor': '#e74c3c',
+                    'Industry': '#27ae60',
+                    'Indicator': '#f39c12',
+                };
+                const labelName = {
+                    'Company': '公司',
+                    'RiskFactor': '风险因子',
+                    'Industry': '行业',
+                    'Indicator': '财务指标',
+                };
+
+                const nodes = data.nodes.map(n => ({
+                    id: n.id,
+                    name: n.name,
+                    symbolSize: n.label === 'Company' ? 30 : 18,
+                    itemStyle: { color: labelColor[n.label] },
+                    category: n.label,
+                }));
+
+                const categories = Object.keys(labelName).map(k => ({ name: labelName[k] }));
+
+                const links = data.links.map(l => ({
+                    source: l.source,
+                    target: l.target,
+                    label: { show: false },
+                }));
+
+                const option = {
+                    title: {
+                        text: '中心公司：' + center,
+                        left: 'center',
+                        top: 5,
+                        textStyle: { fontSize: 15, color: '#333' },
+                    },
+                    tooltip: {
+                        formatter: function(params) {
+                            if (params.dataType === 'node') {
+                                return params.data.name + '（' + labelName[params.data.category] + '）';
+                            }
+                            return '';
+                        }
+                    },
+                    legend: [{ data: categories.map(c => c.name), bottom: 10 }],
+                    series: [{
+                        type: 'graph',
+                        layout: 'force',
+                        data: nodes,
+                        links: links,
+                        categories: categories,
+                        roam: true,
+                        draggable: true,
+                        label: { show: true, position: 'right', fontSize: 11 },
+                        force: {
+                            repulsion: 300,
+                            edgeLength: [60, 160],
+                            gravity: 0.1,
+                        },
+                        emphasis: {
+                            focus: 'adjacency',
+                            lineStyle: { width: 3 },
+                        },
+                    }],
+                };
+                chart.hideLoading();
+                chart.setOption(option, true);
+                // 强制重算尺寸，避免容器初始化时尺寸为 0 导致空白
+                chart.resize();
+            } catch (e) {
+                chart.hideLoading();
+                alert('请求失败：' + e.message);
+            }
+        }
+
+        // ============ 风控面板 ============
+        async function loadRiskOverview() {
+            try {
+                const resp = await fetch('/api/risk_overview');
+                const data = await resp.json();
+                if (data.error) return;
+
+                const s = data.stats;
+                document.getElementById('risk-stat').innerHTML =
+                    '<div class="stat-item"><div class="stat-num">' + s.company + '</div><div class="stat-label">公司</div></div>' +
+                    '<div class="stat-item"><div class="stat-num">' + s.risk_factor + '</div><div class="stat-label">风险因子</div></div>' +
+                    '<div class="stat-item"><div class="stat-num">' + s.industry + '</div><div class="stat-label">行业</div></div>' +
+                    '<div class="stat-item"><div class="stat-num">' + s.has_risk + '</div><div class="stat-label">风险关联</div></div>';
+
+                renderBarList('top-companies', data.top_companies, 20);
+                renderBarList('top-risks', data.top_risks, 134);
+                renderIndustryList('industry-risk', data.industry_risk);
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function renderBarList(elemId, items, maxVal) {
+            const el = document.getElementById(elemId);
+            const realMax = Math.max(maxVal, ...items.map(i => i.count));
+            el.innerHTML = items.map(i =>
+                '<div class="risk-item">' +
+                '<span class="name">' + i.name + '</span>' +
+                '<div class="bar-bg"><div class="bar" style="width:' + (i.count / realMax * 100) + '%"></div></div>' +
+                '<span class="val">' + i.count + '</span>' +
+                '</div>'
+            ).join('');
+        }
+
+        function renderIndustryList(elemId, items) {
+            const el = document.getElementById(elemId);
+            const maxRisk = Math.max(...items.map(i => i.risk_count), 1);
+            el.innerHTML = items.map(i =>
+                '<div class="risk-item">' +
+                '<span class="name">' + i.name + '</span>' +
+                '<div class="bar-bg"><div class="bar" style="width:' + (i.risk_count / maxRisk * 100) + '%"></div></div>' +
+                '<span class="val">' + i.risk_count + '</span>' +
+                '</div>'
+            ).join('');
+        }
+
+        // 初始化（延迟执行，确保 flex 布局已完成、容器有实际尺寸）
+        window.addEventListener('load', function() {
+            loadRiskOverview();
+            // 延迟 300ms 加载图谱，避免容器宽度/高度尚未就绪导致空白
+            setTimeout(function() { loadGraph(); }, 300);
+        });
+        window.addEventListener('resize', function() {
+            if (chart) chart.resize();
+        });
+    </script>
+</body>
+</html>
